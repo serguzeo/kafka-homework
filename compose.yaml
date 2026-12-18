@@ -1,0 +1,184 @@
+# Стенд домашней работы «Переводы между счетами» (недели 13–14)
+#
+#   docker compose up -d                          кластер Kafka 4.3.1 (KRaft): контроллер и три брокера
+#   docker compose --profile flink up -d          то же и мини-кластер Flink 1.20.5: JobManager и один TaskManager
+#   docker compose --profile streams up -d        то же и два экземпляра приложения Kafka Streams
+#   docker compose run --rm tools <скрипт>        generate.sh, check.sh и утилиты Kafka (kafka-topics.sh и др.)
+#   docker compose run --rm maven mvn -f <проект> package   сборка streams-app или flink-app без Maven на хосте
+name: hw-transfers
+
+x-broker: &broker
+  image: apache/kafka:4.3.1
+  depends_on:
+    - controller
+
+x-broker-env: &broker-env
+  KAFKA_PROCESS_ROLES: broker
+  KAFKA_LISTENERS: PLAINTEXT://:9092
+  KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+  KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+  KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+  KAFKA_CONTROLLER_QUORUM_VOTERS: 11@controller:9093
+  CLUSTER_ID: SFcxNC1UcmFuc2ZlcnMtMQ
+  KAFKA_LOG_DIRS: /var/lib/kafka/data
+  KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+  KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+  KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+
+x-flink: &flink
+  build:
+    context: .
+    dockerfile_inline: |
+      FROM flink:1.20.5-java17
+      USER root
+      RUN wget -q -P /opt/flink/lib https://repo1.maven.org/maven2/org/apache/flink/flink-connector-kafka/3.4.0-1.20/flink-connector-kafka-3.4.0-1.20.jar \
+        && wget -q -P /opt/flink/lib https://repo1.maven.org/maven2/org/apache/kafka/kafka-clients/3.4.0/kafka-clients-3.4.0.jar \
+        && mkdir -p /opt/flink/state \
+        && chown -R flink:flink /opt/flink/lib /opt/flink/state
+      USER flink
+  image: hw-transfers-flink
+  profiles:
+    - "flink"
+  environment:
+    FLINK_PROPERTIES: |
+      jobmanager.rpc.address: jobmanager
+      rest.address: jobmanager
+      jobmanager.memory.process.size: 1024m
+      taskmanager.memory.process.size: 1280m
+      taskmanager.numberOfTaskSlots: 2
+      parallelism.default: 2
+      state.backend.type: rocksdb
+      execution.checkpointing.dir: file:///opt/flink/state/checkpoints
+      execution.checkpointing.savepoint-dir: file:///opt/flink/state/savepoints
+      restart-strategy.type: fixed-delay
+      restart-strategy.fixed-delay.attempts: 1000
+      restart-strategy.fixed-delay.delay: 5 s
+      heartbeat.interval: 3000
+      heartbeat.timeout: 15000
+  volumes:
+    - flink-state:/opt/flink/state
+
+services:
+  controller:
+    image: apache/kafka:4.3.1
+    environment:
+      KAFKA_NODE_ID: 11
+      KAFKA_PROCESS_ROLES: controller
+      KAFKA_LISTENERS: CONTROLLER://:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 11@controller:9093
+      CLUSTER_ID: SFcxNC1UcmFuc2ZlcnMtMQ
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
+    volumes:
+      - controller:/var/lib/kafka/data
+
+  kafka-1:
+    <<: *broker
+    environment:
+      <<: *broker-env
+      KAFKA_NODE_ID: 1
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-1:9092
+    volumes:
+      - kafka-1:/var/lib/kafka/data
+
+  kafka-2:
+    <<: *broker
+    environment:
+      <<: *broker-env
+      KAFKA_NODE_ID: 2
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-2:9092
+    volumes:
+      - kafka-2:/var/lib/kafka/data
+
+  kafka-3:
+    <<: *broker
+    environment:
+      <<: *broker-env
+      KAFKA_NODE_ID: 3
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-3:9092
+    volumes:
+      - kafka-3:/var/lib/kafka/data
+
+  # Утилиты Kafka и скрипты комплекта; папка проекта смонтирована в /work.
+  # Пример: docker compose run --rm tools generate.sh
+  tools:
+    image: apache/kafka:4.3.1
+    profiles:
+      - "tools"
+    user: root
+    working_dir: /work
+    entrypoint: ["sh"]
+    command: ["-c", "echo 'Укажите скрипт: generate.sh, check.sh <префикс> или -c \"команда\"'"]
+    environment:
+      BS: kafka-1:9092,kafka-2:9092,kafka-3:9092
+      PATH: /opt/kafka/bin:/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    volumes:
+      - ./:/work
+    depends_on:
+      - kafka-1
+      - kafka-2
+      - kafka-3
+
+  # Сборка без Maven на хосте; локальный репозиторий Maven сохраняется в томе m2.
+  maven:
+    image: maven:3.9-eclipse-temurin-17
+    profiles:
+      - "build"
+    working_dir: /work
+    volumes:
+      - ./:/work
+      - m2:/root/.m2
+
+  # Приложение на Kafka Streams: два экземпляра из target/transfers-streams.jar.
+  # Префикс выходных топиков и гарантию задают переменные OUTPUT_PREFIX и GUARANTEE
+  # (в командной строке или в файле .env рядом с compose.yaml).
+  streams:
+    image: eclipse-temurin:17-jre
+    profiles:
+      - "streams"
+    working_dir: /app
+    command: ["java", "-Xmx384m", "-jar", "target/transfers-streams.jar"]
+    environment:
+      BOOTSTRAP: kafka-1:9092,kafka-2:9092,kafka-3:9092
+      INPUT_TOPIC: transfers
+      OUTPUT_PREFIX: ${OUTPUT_PREFIX:-eos}
+      GUARANTEE: ${GUARANTEE:-exactly_once}
+    volumes:
+      - ./streams-app:/app:ro
+    deploy:
+      replicas: 2
+    depends_on:
+      - kafka-1
+      - kafka-2
+      - kafka-3
+
+  # Мини-кластер Flink: веб-интерфейс http://localhost:8081, jar задания – /flink-app/target/transfers-flink.jar
+  jobmanager:
+    <<: *flink
+    command: jobmanager
+    ports:
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - flink-state:/opt/flink/state
+      - ./flink-app:/flink-app:ro
+    depends_on:
+      - kafka-1
+      - kafka-2
+      - kafka-3
+
+  taskmanager:
+    <<: *flink
+    command: taskmanager
+    depends_on:
+      - jobmanager
+
+volumes:
+  controller:
+  kafka-1:
+  kafka-2:
+  kafka-3:
+  flink-state:
+  m2:
