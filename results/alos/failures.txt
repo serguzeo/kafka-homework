@@ -1,0 +1,49 @@
+2026-12-18T16:20:31Z  docker compose run --rm -T tools generate.sh
+2026-12-18T16:20:33Z  → Отправляю набор со скоростью не выше 50 записей/с (около 179 с)
+2026-12-18T16:20:54Z  отправлено 1000 из 8949
+2026-12-18T16:21:14Z  отправлено 2000 из 8949
+2026-12-18T16:21:16Z  docker kill hw-transfers-streams-1
+2026-12-18T16:21:31Z  docker start hw-transfers-streams-1
+2026-12-18T16:21:35Z  отправлено 3000 из 8949
+2026-12-18T16:21:56Z  отправлено 4000 из 8949
+2026-12-18T16:22:16Z  отправлено 5000 из 8949
+2026-12-18T16:22:26Z  docker kill hw-transfers-streams-1
+2026-12-18T16:22:37Z  отправлено 6000 из 8949
+2026-12-18T16:22:41Z  docker start hw-transfers-streams-1
+2026-12-18T16:22:58Z  отправлено 7000 из 8949
+2026-12-18T16:23:19Z  отправлено 8000 из 8949
+2026-12-18T16:23:38Z  отправлено 8949 из 8949
+2026-12-18T16:23:40Z  ✓ Готово за 186 с; в топике transfers записей: 8949
+
+Позиции группы во время остановок (первые шесть столбцов)
+docker compose run --rm -T tools -c "kafka-consumer-groups.sh --bootstrap-server \$BS --describe --group transfers-alos"
+
+2026-12-18T16:21:21Z
+GROUP           TOPIC           PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG
+transfers-alos  alos.ledger     1          742             807             65
+transfers-alos  alos.ledger     3          638             689             51
+transfers-alos  alos.ledger     5          516             552             36
+transfers-alos  transfers       1          361             416             55
+transfers-alos  transfers       3          319             371             52
+transfers-alos  transfers       5          352             398             46
+transfers-alos  alos.ledger     0          700             711             11
+transfers-alos  alos.ledger     2          531             539             8
+transfers-alos  alos.ledger     4          624             628             4
+transfers-alos  transfers       0          385             389             4
+transfers-alos  transfers       2          362             368             6
+transfers-alos  transfers       4          344             353             9
+
+2026-12-18T16:22:30Z
+GROUP           TOPIC           PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG
+transfers-alos  alos.ledger     0          1769            1818            49
+transfers-alos  alos.ledger     2          1452            1484            32
+transfers-alos  alos.ledger     4          1636            1688            52
+transfers-alos  transfers       0          894             930             36
+transfers-alos  transfers       2          871             920             49
+transfers-alos  transfers       4          915             943             28
+transfers-alos  alos.ledger     1          2019            2100            81
+transfers-alos  alos.ledger     3          1383            1437            54
+transfers-alos  alos.ledger     5          1374            1432            58
+transfers-alos  transfers       1          908             956             48
+transfers-alos  transfers       3          860             900             40
+transfers-alos  transfers       5          930             996             66

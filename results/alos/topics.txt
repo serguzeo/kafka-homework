@@ -1,0 +1,4 @@
+Topic: transfers  PartitionCount: 6  ReplicationFactor: 3  Configs: min.insync.replicas=2,retention.ms=-1
+Topic: alos.ledger  PartitionCount: 6  ReplicationFactor: 3  Configs: min.insync.replicas=2,retention.ms=-1
+Topic: alos.balances  PartitionCount: 6  ReplicationFactor: 3  Configs: min.insync.replicas=2,cleanup.policy=compact
+Topic: alos.duplicates  PartitionCount: 6  ReplicationFactor: 3  Configs: min.insync.replicas=2,retention.ms=-1

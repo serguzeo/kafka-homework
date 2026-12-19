@@ -1,0 +1,20 @@
+Topologies:
+   Sub-topology: 0
+    Source: transfers (topics: [transfers])
+      --> post-transfer
+    Processor: post-transfer (stores: [seen-transfers])
+      --> duplicates, ledger
+      <-- transfers
+    Sink: duplicates (topic: alos.duplicates)
+      <-- post-transfer
+    Sink: ledger (topic: alos.ledger)
+      <-- post-transfer
+
+  Sub-topology: 1
+    Source: postings (topics: [alos.ledger])
+      --> update-balance
+    Processor: update-balance (stores: [account-balances])
+      --> balances
+      <-- postings
+    Sink: balances (topic: alos.balances)
+      <-- update-balance

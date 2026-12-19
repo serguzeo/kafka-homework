@@ -1,0 +1,4 @@
+Topic: transfers  PartitionCount: 6  ReplicationFactor: 3  Configs: min.insync.replicas=2,retention.ms=-1
+Topic: eos.ledger  PartitionCount: 6  ReplicationFactor: 3  Configs: min.insync.replicas=2,retention.ms=-1
+Topic: eos.balances  PartitionCount: 6  ReplicationFactor: 3  Configs: min.insync.replicas=2,cleanup.policy=compact
+Topic: eos.duplicates  PartitionCount: 6  ReplicationFactor: 3  Configs: min.insync.replicas=2,retention.ms=-1
